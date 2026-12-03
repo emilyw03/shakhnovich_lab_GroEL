@@ -70,6 +70,11 @@ def load_with_template(sdf, smiles, name):
 # Langevin dynamics at 300 K with 2 fs timestep (water is rigid via Sage; X-H bonds are constrained below)
 integrator = openmm.LangevinMiddleIntegrator(300 * omm_unit.kelvin, 1 / omm_unit.picosecond, 2 * omm_unit.femtosecond)
 
+# Run on the GPU through OpenCL, the platform every GPU job so far has used. Naming the platform makes a node where
+# OpenMM can't use the GPU stop the job with an error, instead of OpenMM silently falling back to the CPU
+# (job 62789574 ran 3 days on the CPU and only got through minimization)
+PLATFORM = openmm.Platform.getPlatformByName("OpenCL")
+
 if args.checkpoint is None:
     # step 1: prepare protein component
     protein = Topology.from_pdb("/n/home00/ewang03/lab/GroEL/openMM_inputs/m20i/m20i_apo.pdb") # import protein topology (pdb)
@@ -186,7 +191,7 @@ if args.checkpoint is None:
         if top.atom(a).atomic_number == 1 or top.atom(b).atomic_number == 1:
             system.addConstraint(a, b, r0)
     system.addForce(barostat)
-    simulation = openmm.app.Simulation(solvated_intrcg.to_openmm_topology(), system, integrator)
+    simulation = openmm.app.Simulation(solvated_intrcg.to_openmm_topology(), system, integrator, PLATFORM)
     simulation.context.setPositions(solvated_intrcg.positions.to_openmm())
 
     print("platform:", simulation.context.getPlatform().getName())
@@ -223,7 +228,7 @@ else:
     with open(os.path.join(args.outdir, SYSTEM_XML)) as f:
         system = openmm.XmlSerializer.deserialize(f.read())
     pdb = openmm.app.PDBFile(os.path.join(args.outdir, START_PDB))
-    simulation = openmm.app.Simulation(pdb.topology, system, integrator)
+    simulation = openmm.app.Simulation(pdb.topology, system, integrator, PLATFORM)
     print("platform:", simulation.context.getPlatform().getName())
 
     # Restores positions, velocities, box vectors, time and the step counter.

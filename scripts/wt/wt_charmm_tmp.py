@@ -56,6 +56,11 @@ def load_mol2(path, resname):
 # Langevin dynamics at 300 K with 2 fs timestep (rigid CHARMM TIP3P water; X-H bonds constrained via constraints=HBonds in step 4)
 integrator = openmm.LangevinMiddleIntegrator(300 * omm_unit.kelvin, 1 / omm_unit.picosecond, 2 * omm_unit.femtosecond)
 
+# Run on the GPU through OpenCL, the platform every GPU job so far has used. Naming the platform makes a node where
+# OpenMM can't use the GPU stop the job with an error, instead of OpenMM silently falling back to the CPU
+# (job 62789574 ran 3 days on the CPU and only got through minimization)
+PLATFORM = openmm.Platform.getPlatformByName("OpenCL")
+
 if args.checkpoint is None:
     # step 1: protein + ligands in their crystal poses (apo PDB and ligand mol2 files share a frame).
     # The mol2 files were built from the M20I crystal poses, which match the WT poses to 0.03 A (TMP) / 0.05 A (NADPH) RMSD
@@ -80,7 +85,7 @@ if args.checkpoint is None:
                              constraints=openmm.app.HBonds, rigidWater=True, useDispersionCorrection=False)
     barostat = openmm.MonteCarloBarostat(1 * omm_unit.bar, 300 * omm_unit.kelvin, 0)
     system.addForce(barostat)
-    simulation = openmm.app.Simulation(modeller.topology, system, integrator)
+    simulation = openmm.app.Simulation(modeller.topology, system, integrator, PLATFORM)
     simulation.context.setPositions(modeller.positions)
 
     print("platform:", simulation.context.getPlatform().getName())
@@ -117,7 +122,7 @@ else:
     with open(os.path.join(args.outdir, SYSTEM_XML)) as f:
         system = openmm.XmlSerializer.deserialize(f.read())
     pdb = openmm.app.PDBFile(os.path.join(args.outdir, START_PDB))
-    simulation = openmm.app.Simulation(pdb.topology, system, integrator)
+    simulation = openmm.app.Simulation(pdb.topology, system, integrator, PLATFORM)
     print("platform:", simulation.context.getPlatform().getName())
 
     # Restores positions, velocities, box vectors, time and the step counter.
